@@ -9,6 +9,7 @@ import {
   MAX_PARTICLES,
   MAX_POPUPS,
 } from '../../src/render/dioramaRenderer';
+import { SpriteRegistry } from '../../src/render/spriteRegistry';
 
 function createContextMock() {
   return {
@@ -80,6 +81,62 @@ describe('DioramaRenderer', () => {
         renderer.render(state, derived);
       }).not.toThrow();
     }
+  });
+
+  it('actually paints many pixels in every stage', () => {
+    for (const stage of [1, 2, 3] as const) {
+      const { canvas, context } = createCanvasMock();
+      const renderer = new DioramaRenderer(canvas as unknown as HTMLCanvasElement);
+      const state = stateWith({
+        stage,
+        stations: {
+          component_tray: 1,
+          dual_iron_rig: 1,
+          breadboard_jig: 1,
+          pcb_etch_tank: 1,
+          bench_oscilloscope: 1,
+          desktop_cnc: 1,
+          paste_stencil: 1,
+          pick_and_place: 1,
+          reflow_oven: 1,
+        },
+      });
+      const derived = computeDerivedStats(state);
+
+      renderer.update(1 / 60, state, derived);
+      renderer.render(state, derived);
+
+      expect(
+        context.fillRect.mock.calls.length,
+        `stage ${stage} should paint a full scene`,
+      ).toBeGreaterThan(20);
+    }
+  });
+
+  it('draws a registered sprite image instead of the procedural fallback', () => {
+    const state = stateWith({ stations: { component_tray: 2 } });
+    const derived = computeDerivedStats(state);
+
+    const procedural = createCanvasMock();
+    const plainRenderer = new DioramaRenderer(procedural.canvas as unknown as HTMLCanvasElement);
+    plainRenderer.render(state, derived);
+
+    const registry = new SpriteRegistry();
+    const image = { src: 'phase2-component-tray.png' } as unknown as CanvasImageSource;
+    registry.registerImage('component_tray', image);
+
+    const sprited = createCanvasMock();
+    const spriteRenderer = new DioramaRenderer(
+      sprited.canvas as unknown as HTMLCanvasElement,
+      registry,
+    );
+    spriteRenderer.render(state, derived);
+
+    expect(sprited.context.drawImage).toHaveBeenCalledTimes(1);
+    expect(sprited.context.drawImage.mock.calls[0]?.[0]).toBe(image);
+    expect(sprited.context.fillRect.mock.calls.length).toBeLessThan(
+      procedural.context.fillRect.mock.calls.length,
+    );
   });
 
   it('caps active effects and expires them after a huge frame spike', () => {
