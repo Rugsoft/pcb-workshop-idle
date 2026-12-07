@@ -1,6 +1,17 @@
-import { BALANCE_CONSTANTS } from '../data/balance';
+import { BALANCE_CONSTANTS, ORDERS } from '../data/balance';
 import { D } from './decimal';
-import { computeDerivedStats, getStationCost, getStationDef, getUpgradeDef } from './formulas';
+import {
+  canClaimActiveOrder,
+  canTriggerPrestige,
+  computeDerivedStats,
+  computePendingPatents,
+  computeStartingMoney,
+  getPrestigeUpgradeDef,
+  getResearchDef,
+  getStationCost,
+  getStationDef,
+  getUpgradeDef,
+} from './formulas';
 import type { GameAction, GameSettings, GameState } from './types';
 
 export function createInitialState(nowMs: number): GameState {
@@ -72,6 +83,78 @@ function buyUpgrade(state: GameState, upgradeId: string): GameState {
   };
 }
 
+function buyResearch(state: GameState, researchId: string): GameState {
+  const research = getResearchDef(researchId);
+  if (!research) return state;
+  if (state.research.includes(research.id)) return state;
+  if (research.requires.some((required) => !state.research.includes(required))) return state;
+
+  if (research.currency === 'money') {
+    if (state.money.lt(research.cost)) return state;
+  } else if (state.rdPoints.lt(research.cost)) {
+    return state;
+  }
+
+  const nextStage =
+    research.unlocksStage !== undefined && research.unlocksStage > state.stage
+      ? research.unlocksStage
+      : state.stage;
+
+  return {
+    ...state,
+    money: research.currency === 'money' ? state.money.sub(research.cost) : state.money,
+    rdPoints: research.currency === 'rd' ? state.rdPoints.sub(research.cost) : state.rdPoints,
+    research: [...state.research, research.id],
+    stage: nextStage,
+  };
+}
+
+function claimOrder(state: GameState): GameState {
+  if (!canClaimActiveOrder(state)) return state;
+
+  const order = ORDERS[state.activeOrder.orderIndex];
+  if (!order) return state;
+
+  return {
+    ...state,
+    money: state.money.add(order.rewardMoney),
+    rdPoints: state.rdPoints.add(order.rewardRd),
+    activeOrder: { orderIndex: state.activeOrder.orderIndex + 1, produced: D(0) },
+  };
+}
+
+function triggerPrestige(state: GameState): GameState {
+  if (!canTriggerPrestige(state)) return state;
+
+  return {
+    ...state,
+    money: computeStartingMoney(state),
+    boardsThisRun: D(0),
+    rdPoints: D(0),
+    patents: state.patents.add(computePendingPatents(state)),
+    stage: 1,
+    stations: {},
+    upgrades: [],
+    research: [],
+    activeOrder: { orderIndex: 0, produced: D(0) },
+    prestigeCount: state.prestigeCount + 1,
+    clickHeat: 0,
+  };
+}
+
+function buyPrestigeUpgrade(state: GameState, upgradeId: string): GameState {
+  const upgrade = getPrestigeUpgradeDef(upgradeId);
+  if (!upgrade) return state;
+  if (state.prestigeUpgrades.includes(upgrade.id)) return state;
+  if (state.patents.lt(upgrade.costPatents)) return state;
+
+  return {
+    ...state,
+    patents: state.patents.sub(upgrade.costPatents),
+    prestigeUpgrades: [...state.prestigeUpgrades, upgrade.id],
+  };
+}
+
 function updateSettings(state: GameState, patch: Partial<GameSettings>): GameState {
   const muted = patch.muted ?? state.settings.muted;
   const requestedVolume = patch.volume ?? state.settings.volume;
@@ -83,6 +166,14 @@ function updateSettings(state: GameState, patch: Partial<GameSettings>): GameSta
   return { ...state, settings: { ...state.settings, muted, volume } };
 }
 
+function hasAutoClaim(state: GameState): boolean {
+  for (const upgradeId of state.prestigeUpgrades) {
+    const upgrade = getPrestigeUpgradeDef(upgradeId);
+    if (upgrade?.effect.kind === 'auto_claim') return true;
+  }
+  return false;
+}
+
 export function dispatchAction(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'CLICK_SOLDER':
@@ -91,14 +182,16 @@ export function dispatchAction(state: GameState, action: GameAction): GameState 
       return buyStation(state, action.stationId);
     case 'BUY_UPGRADE':
       return buyUpgrade(state, action.upgradeId);
+    case 'BUY_RESEARCH':
+      return buyResearch(state, action.researchId);
+    case 'CLAIM_ORDER':
+      return claimOrder(state);
+    case 'TRIGGER_PRESTIGE':
+      return triggerPrestige(state);
+    case 'BUY_PRESTIGE_UPGRADE':
+      return buyPrestigeUpgrade(state, action.upgradeId);
     case 'UPDATE_SETTINGS':
       return updateSettings(state, action.settings);
-    case 'BUY_RESEARCH':
-    case 'CLAIM_ORDER':
-    case 'TRIGGER_PRESTIGE':
-    case 'BUY_PRESTIGE_UPGRADE':
-      // Implemented in Task 3 (R&D tree, workshop orders and the prestige loop).
-      return state;
   }
 }
 
@@ -113,12 +206,12 @@ export function tick(state: GameState, dtSeconds: number): GameState {
     0,
     state.clickHeat - BALANCE_CONSTANTS.CLICK_HEAT_DECAY_PER_SEC * dtSeconds,
   );
-  const cooled: GameState = decayedHeat === state.clickHeat ? state : { ...state, clickHeat: decayedHeat };
+  const cooled: GameState =
+    decayedHeat === state.clickHeat ? state : { ...state, clickHeat: decayedHeat };
 
   const derived = computeDerivedStats(cooled);
   const boardsProduced = derived.effectiveBoardsPerSecond.mul(dtSeconds);
-
-  return {
+  const advanced: GameState = {
     ...cooled,
     money: cooled.money.add(boardsProduced.mul(derived.boardUnitValue)),
     boardsThisRun: cooled.boardsThisRun.add(boardsProduced),
@@ -129,4 +222,6 @@ export function tick(state: GameState, dtSeconds: number): GameState {
       produced: cooled.activeOrder.produced.add(boardsProduced),
     },
   };
+
+  return hasAutoClaim(advanced) ? claimOrder(advanced) : advanced;
 }

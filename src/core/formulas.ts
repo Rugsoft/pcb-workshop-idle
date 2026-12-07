@@ -1,5 +1,6 @@
 import {
   BALANCE_CONSTANTS,
+  ORDERS,
   PRESTIGE_UPGRADES,
   RESEARCH_NODES,
   STAGES,
@@ -42,11 +43,11 @@ export function getUpgradeDef(upgradeId: string): UpgradeDef | undefined {
   return UPGRADE_BY_ID.get(upgradeId);
 }
 
-function getResearchDef(researchId: string): ResearchDef | undefined {
+export function getResearchDef(researchId: string): ResearchDef | undefined {
   return RESEARCH_BY_ID.get(researchId);
 }
 
-function getPrestigeUpgradeDef(upgradeId: string): PrestigeUpgradeDef | undefined {
+export function getPrestigeUpgradeDef(upgradeId: string): PrestigeUpgradeDef | undefined {
   return PRESTIGE_UPGRADE_BY_ID.get(upgradeId);
 }
 
@@ -90,6 +91,25 @@ function productForKind(state: GameState, kind: EffectKind): Decimal {
     if (effect.kind === kind) product = product.mul(effect.value);
   });
   return product;
+}
+
+/** Total patents ever earned: the current wallet plus everything spent on meta upgrades. */
+function computeTotalPatents(state: GameState): Decimal {
+  let total = state.patents;
+  for (const upgradeId of state.prestigeUpgrades) {
+    const upgrade = getPrestigeUpgradeDef(upgradeId);
+    if (upgrade) total = total.add(upgrade.costPatents);
+  }
+  return total;
+}
+
+/** Money granted at the start of a fresh run by prestige meta upgrades. */
+export function computeStartingMoney(state: GameState): Decimal {
+  let money = D(0);
+  forEachOwnedEffect(state, (effect) => {
+    if (effect.kind === 'starting_money') money = money.add(effect.value);
+  });
+  return money;
 }
 
 function computeThermalLoad(state: GameState): number {
@@ -181,7 +201,7 @@ export function computeDerivedStats(state: GameState): DerivedStats {
   });
 
   const patentMultiplier = D(1)
-    .add(state.patents.mul(PATENT_BONUS_PER_PATENT))
+    .add(computeTotalPatents(state).mul(PATENT_BONUS_PER_PATENT))
     .mul(patentEffectMultiplier);
 
   let rawBoardsPerSecond = D(0);
@@ -234,4 +254,18 @@ export function computePendingPatents(state: GameState): Decimal {
   if (lifetime.lt(threshold)) return D(0);
 
   return lifetime.div(threshold).sqrt().floor().mul(productForKind(state, 'patent_multiplier'));
+}
+
+/** The active contract can be claimed once it is filled and the bench is stable enough. */
+export function canClaimActiveOrder(state: GameState): boolean {
+  const order = ORDERS[state.activeOrder.orderIndex];
+  if (!order) return false;
+
+  const { stability } = computeStability(state);
+  return state.activeOrder.produced.gte(order.targetBoards) && stability >= order.minStability;
+}
+
+/** Prestige requires the stage 3 milestone and at least one whole pending patent. */
+export function canTriggerPrestige(state: GameState): boolean {
+  return state.stage >= 3 && computePendingPatents(state).gte(1);
 }

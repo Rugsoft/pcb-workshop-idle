@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { D } from '../../src/core/decimal';
-import { computeDerivedStats } from '../../src/core/formulas';
+import { computeDerivedStats, getStationCost } from '../../src/core/formulas';
 import { createInitialState, dispatchAction, tick } from '../../src/core/state';
 import type { GameState } from '../../src/core/types';
-import { BALANCE_CONSTANTS } from '../../src/data/balance';
+import { BALANCE_CONSTANTS, UPGRADES } from '../../src/data/balance';
 
 function stateWith(overrides: Partial<GameState>): GameState {
   return { ...createInitialState(0), ...overrides };
@@ -35,10 +35,11 @@ describe('CLICK_SOLDER', () => {
 
 describe('BUY_STATION', () => {
   it('is a strict no-op below cost and succeeds at exact cost', () => {
-    const poor = stateWith({ money: D(14) });
+    const cost = getStationCost('component_tray', 0);
+    const poor = stateWith({ money: cost.sub(1) });
     expect(dispatchAction(poor, { type: 'BUY_STATION', stationId: 'component_tray' })).toBe(poor);
 
-    const exact = stateWith({ money: D(15) });
+    const exact = stateWith({ money: cost });
     const bought = dispatchAction(exact, { type: 'BUY_STATION', stationId: 'component_tray' });
     expect(bought).not.toBe(exact);
     expect(bought.money.eq(0)).toBe(true);
@@ -54,10 +55,13 @@ describe('BUY_STATION', () => {
 
 describe('BUY_UPGRADE', () => {
   it('rejects locked-stage, unaffordable, duplicate and unknown upgrades as strict no-ops', () => {
+    const toolkit = UPGRADES.find((upgrade) => upgrade.id === 'workshop_toolkit');
+    if (!toolkit) throw new Error('missing workshop toolkit');
+
     const rich = stateWith({ money: D(1_000_000) });
     expect(dispatchAction(rich, { type: 'BUY_UPGRADE', upgradeId: 'magnifier_lamp' })).toBe(rich);
 
-    const poor = stateWith({ money: D(299) });
+    const poor = stateWith({ money: toolkit.cost.sub(1) });
     expect(dispatchAction(poor, { type: 'BUY_UPGRADE', upgradeId: 'workshop_toolkit' })).toBe(poor);
 
     const owned = stateWith({ money: D(1_000_000), upgrades: ['workshop_toolkit'] });
@@ -67,7 +71,10 @@ describe('BUY_UPGRADE', () => {
   });
 
   it('buys an affordable upgrade exactly once', () => {
-    const state = stateWith({ money: D(300) });
+    const toolkit = UPGRADES.find((upgrade) => upgrade.id === 'workshop_toolkit');
+    if (!toolkit) throw new Error('missing workshop toolkit');
+
+    const state = stateWith({ money: toolkit.cost });
     const next = dispatchAction(state, { type: 'BUY_UPGRADE', upgradeId: 'workshop_toolkit' });
     expect(next.money.eq(0)).toBe(true);
     expect(next.upgrades).toEqual(['workshop_toolkit']);

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { D } from '../../src/core/decimal';
 import { computeDerivedStats, computeStability, getStationCost } from '../../src/core/formulas';
 import { createInitialState } from '../../src/core/state';
 import type { GameState } from '../../src/core/types';
-import { BALANCE_CONSTANTS } from '../../src/data/balance';
+import { BALANCE_CONSTANTS, STATIONS } from '../../src/data/balance';
 
 function stateWith(overrides: Partial<GameState>): GameState {
   return { ...createInitialState(0), ...overrides };
@@ -11,15 +10,18 @@ function stateWith(overrides: Partial<GameState>): GameState {
 
 describe('station costs', () => {
   it('starts at the base cost and scales exponentially per owned unit', () => {
+    const tray = STATIONS.find((station) => station.id === 'component_tray');
+    if (!tray) throw new Error('missing component tray');
+
     const base = getStationCost('component_tray', 0);
-    expect(base.eq(D(15))).toBe(true);
+    expect(base.eq(tray.baseCost)).toBe(true);
 
     const first = getStationCost('component_tray', 1);
-    expect(first.div(base).toNumber()).toBeCloseTo(1.15, 6);
+    expect(first.div(base).toNumber()).toBeCloseTo(tray.costGrowth, 6);
 
     const earlier = getStationCost('component_tray', 9);
     const later = getStationCost('component_tray', 10);
-    expect(later.div(earlier).toNumber()).toBeCloseTo(1.15, 6);
+    expect(later.div(earlier).toNumber()).toBeCloseTo(tray.costGrowth, 6);
   });
 
   it('keeps growing past number range without losing finiteness', () => {
