@@ -1,0 +1,335 @@
+:root {
+  --ink: #080a0d;
+  --slate-dark: #141a20;
+  --slate-mid: #232c36;
+  --steel-light: #3c4a58;
+  --solder-tin: #aab8c4;
+  --paper-beige: #d9cba6;
+  --pcb-dark: #0d3326;
+  --pcb-green: #1e7a53;
+  --copper-dark: #8c5a24;
+  --copper: #c98a3c;
+  --gold: #f0c060;
+  --led-red: #e5484d;
+  --led-amber: #f5a524;
+  --led-cyan: #3fd0d8;
+  --silk-white: #e6eee7;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--ink);
+  color: var(--silk-white);
+  font-family: ui-monospace, "Cascadia Mono", "Consolas", "Courier New", monospace;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.game {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  min-height: 100vh;
+  padding: 10px;
+}
+
+/* HUD ------------------------------------------------------------------ */
+
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--steel-light);
+  background: var(--slate-dark);
+}
+
+.hud-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 96px;
+}
+
+.hud-stat + .hud-stat {
+  padding-left: 10px;
+  border-left: 1px solid var(--slate-mid);
+}
+
+.hud-label {
+  color: var(--solder-tin);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hud-value {
+  color: var(--gold);
+  font-size: 17px;
+}
+
+.hud-rate {
+  color: var(--led-cyan);
+}
+
+/* Layout --------------------------------------------------------------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(320px, 420px);
+  gap: 10px;
+  align-items: start;
+}
+
+.diorama-panel {
+  border: 1px solid var(--steel-light);
+  background: var(--slate-dark);
+  padding: 8px;
+}
+
+.diorama {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--slate-mid);
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.stage-caption {
+  margin: 8px 0 0;
+  color: var(--solder-tin);
+  font-size: 12px;
+}
+
+.management {
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  border: 1px solid var(--steel-light);
+  background: var(--slate-dark);
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--steel-light);
+}
+
+.tabs button {
+  flex: 1;
+  padding: 10px 6px;
+  border: 0;
+  border-right: 1px solid var(--slate-mid);
+  background: transparent;
+  color: var(--solder-tin);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabs button:last-child {
+  border-right: 0;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--slate-mid);
+  color: var(--gold);
+  box-shadow: inset 0 -2px 0 var(--copper);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.item {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--steel-light);
+  background: var(--slate-mid);
+}
+
+.item-info {
+  min-width: 0;
+}
+
+.item-info strong {
+  color: var(--silk-white);
+}
+
+.item-info p {
+  margin: 2px 0;
+  color: var(--solder-tin);
+  font-size: 12px;
+}
+
+.item-info span {
+  color: var(--led-cyan);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--solder-tin);
+  font-size: 12px;
+}
+
+/* Buttons and inputs --------------------------------------------------- */
+
+button {
+  padding: 8px 12px;
+  border: 1px solid var(--copper);
+  background: var(--copper-dark);
+  color: var(--silk-white);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--copper);
+  color: var(--ink);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.danger {
+  border-color: var(--led-red);
+  background: #3a1518;
+}
+
+textarea {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--steel-light);
+  background: var(--ink);
+  color: var(--silk-white);
+  font: inherit;
+  resize: vertical;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--copper);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field.check {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* Contract strip ------------------------------------------------------- */
+
+.order-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--steel-light);
+  background: var(--slate-dark);
+}
+
+.order-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.order-info strong {
+  color: var(--gold);
+}
+
+.order-info span {
+  color: var(--solder-tin);
+  font-size: 12px;
+}
+
+.order-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Modals --------------------------------------------------------------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 10, 13, 0.82);
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(440px, 100%);
+  padding: 16px;
+  border: 1px solid var(--copper);
+  background: var(--slate-dark);
+}
+
+.modal-box h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 18px;
+}
+
+.modal-box p {
+  margin: 0;
+}
+
+.error {
+  color: var(--led-red);
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .panel {
+    max-height: none;
+  }
+}
